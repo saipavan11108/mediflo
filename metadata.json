@@ -1,0 +1,8 @@
+{
+  "name": "MediFlow",
+  "description": "AI-powered medicine supply intelligence platform for healthcare facilities with predictive stockout forecasting, FEFO expiry risk scoring, smart cross-facility redistribution, and human-in-the-loop approvals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,410 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-PII staff role and facility assignment document used for RBAC checks.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "supply_manager", "pharmacist"]
+        },
+        "facilityId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(fac-a|fac-b|fac-c|all)$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "facilityId", "createdAt", "updatedAt"]
+    },
+    "UserPrivateContact": {
+      "title": "UserPrivateContact",
+      "description": "Isolated PII subcollection storing the user's email address.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "FacilityDoc": {
+      "title": "FacilityDoc",
+      "description": "Simulated healthcare facility participating in MediFlow.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "region": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "bedCount": {
+          "type": "integer"
+        },
+        "coldChainCapable": {
+          "type": "boolean"
+        },
+        "networkScope": {
+          "type": "string",
+          "enum": ["simulated"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "code", "name", "region", "bedCount", "coldChainCapable", "networkScope", "updatedAt"]
+    },
+    "DecisionRecord": {
+      "title": "DecisionRecord",
+      "description": "Human-in-the-loop approval or rejection state for a transfer or procurement recommendation.",
+      "type": "object",
+      "properties": {
+        "entityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entityType": {
+          "type": "string",
+          "enum": ["transfer", "procurement"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["approved", "rejected"]
+        },
+        "facilityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^(fac-a|fac-b|fac-c)$"
+        },
+        "reviewedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reviewedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "reviewedByRole": {
+          "type": "string",
+          "enum": ["admin", "supply_manager", "pharmacist"]
+        },
+        "auditLogId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "networkScope": {
+          "type": "string",
+          "enum": ["simulated"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "entityId",
+        "entityType",
+        "status",
+        "facilityId",
+        "reviewedByUid",
+        "reviewedByName",
+        "reviewedByRole",
+        "auditLogId",
+        "note",
+        "networkScope",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable append-only audit log entry recording approval and rejection decisions.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entityType": {
+          "type": "string",
+          "enum": ["transfer", "procurement"]
+        },
+        "entityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "enum": ["approved", "rejected"]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "facilityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^(fac-a|fac-b|fac-c)$"
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["admin", "supply_manager", "pharmacist"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "networkScope": {
+          "type": "string",
+          "enum": ["simulated"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "entityType",
+        "entityId",
+        "action",
+        "summary",
+        "facilityId",
+        "actorUid",
+        "actorName",
+        "actorRole",
+        "note",
+        "networkScope",
+        "createdAt"
+      ]
+    },
+    "AICacheEntry": {
+      "title": "AICacheEntry",
+      "description": "Immutable cached structured AI explanation keyed by deterministic input hash.",
+      "type": "object",
+      "properties": {
+        "cacheKey": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1200
+        },
+        "rootCauses": {
+          "type": "array"
+        },
+        "affectedFacilities": {
+          "type": "array"
+        },
+        "recommendedActions": {
+          "type": "array"
+        },
+        "confidence": {
+          "type": "string",
+          "enum": ["high", "medium", "low"]
+        },
+        "caveats": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "cacheKey",
+        "ownerUid",
+        "summary",
+        "rootCauses",
+        "affectedFacilities",
+        "recommendedActions",
+        "confidence",
+        "caveats",
+        "createdAt"
+      ]
+    },
+    "AIUsageCounter": {
+      "title": "AIUsageCounter",
+      "description": "Per-user daily AI explanation usage counter enforcing rate quota.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerUid", "dateKey", "count", "updatedAt"]
+    },
+    "SeedSentinel": {
+      "title": "SeedSentinel",
+      "description": "Single sentinel document confirming simulated facilities were seeded once.",
+      "type": "object",
+      "properties": {
+        "seededByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "facilityCount": {
+          "type": "integer"
+        },
+        "medicineCount": {
+          "type": "integer"
+        },
+        "referenceDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "seededAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["seededByUid", "facilityCount", "medicineCount", "referenceDate", "seededAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Non-PII staff role and facility assignment records."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateContact" },
+      "description": "Isolated PII subcollection for user email."
+    },
+    "/facilities/{facilityId}": {
+      "schema": { "$ref": "#/entities/FacilityDoc" },
+      "description": "Seeded simulated facility records (A, B, C)."
+    },
+    "/decisions/{decisionId}": {
+      "schema": { "$ref": "#/entities/DecisionRecord" },
+      "description": "Persisted approval/rejection state for transfers and procurement orders."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable append-only audit trail for every approval/rejection."
+    },
+    "/aiCache/{cacheKey}": {
+      "schema": { "$ref": "#/entities/AICacheEntry" },
+      "description": "Hash-keyed cached Gemini structured responses."
+    },
+    "/aiUsage/{usageId}": {
+      "schema": { "$ref": "#/entities/AIUsageCounter" },
+      "description": "Per-user daily AI quota counters."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/SeedSentinel" },
+      "description": "Seed sentinel preventing duplicate demo seeding."
+    }
+  }
+}

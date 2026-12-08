@@ -1,0 +1,366 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'jambulasaipavan01@gmail.com';
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasProfile() {
+      return isVerified() && exists(userDocPath(request.auth.uid));
+    }
+
+    function getUserRole() {
+      return get(userDocPath(request.auth.uid)).data.role;
+    }
+
+    function getUserFacility() {
+      return get(userDocPath(request.auth.uid)).data.facilityId;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (hasProfile() && getUserRole() == 'admin');
+    }
+
+    function isSupplyManager() {
+      return hasProfile() && getUserRole() == 'supply_manager';
+    }
+
+    function isManagerOrAdmin() {
+      return isAdmin() || isSupplyManager();
+    }
+
+    function isStaff() {
+      return isBootstrappedAdmin() || hasProfile();
+    }
+
+    function isValidFacilityCode(fid) {
+      return fid is string && fid in ['fac-a', 'fac-b', 'fac-c'];
+    }
+
+    function isValidProfileFacility(fid) {
+      return fid is string && fid in ['fac-a', 'fac-b', 'fac-c', 'all'];
+    }
+
+    function isValidRole(role) {
+      return role is string && role in ['admin', 'supply_manager', 'pharmacist'];
+    }
+
+    function isAuthorizedForAction(entityType, facilityId) {
+      return isManagerOrAdmin() || (
+        entityType == 'procurement' &&
+        hasProfile() &&
+        getUserRole() == 'pharmacist' &&
+        getUserFacility() == facilityId
+      );
+    }
+
+    // --- Pillar 2: Standalone Validation Blueprints ---
+    function isValidUserProfile(data, pathUid) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'facilityId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'facilityId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == pathUid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && isValidRole(data.role)
+        && isValidProfileFacility(data.facilityId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateContact(data, pathUid) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == pathUid
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFacilityDoc(data, pathId) {
+      return data.keys().hasAll(['id', 'code', 'name', 'region', 'bedCount', 'coldChainCapable', 'networkScope', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'name', 'region', 'bedCount', 'coldChainCapable', 'networkScope', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == pathId
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 8
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+        && data.bedCount is int && data.bedCount >= 1 && data.bedCount <= 5000
+        && data.coldChainCapable is bool
+        && data.networkScope is string && data.networkScope == 'simulated'
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDecision(data, pathId) {
+      return data.keys().hasAll([
+          'entityId', 'entityType', 'status', 'facilityId',
+          'reviewedByUid', 'reviewedByName', 'reviewedByRole',
+          'auditLogId', 'note', 'networkScope', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'entityId', 'entityType', 'status', 'facilityId',
+          'reviewedByUid', 'reviewedByName', 'reviewedByRole',
+          'auditLogId', 'note', 'networkScope', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.entityId)
+        && data.entityId == pathId
+        && data.entityType is string && data.entityType in ['transfer', 'procurement']
+        && data.status is string && data.status in ['approved', 'rejected']
+        && isValidFacilityCode(data.facilityId)
+        && isValidId(data.reviewedByUid)
+        && data.reviewedByUid == request.auth.uid
+        && data.reviewedByName is string && data.reviewedByName.size() >= 1 && data.reviewedByName.size() <= 80
+        && isValidRole(data.reviewedByRole)
+        && isValidId(data.auditLogId)
+        && data.note is string && data.note.size() <= 280
+        && data.networkScope is string && data.networkScope == 'simulated'
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAuditLog(data, pathId) {
+      return data.keys().hasAll([
+          'id', 'entityType', 'entityId', 'action', 'summary',
+          'facilityId', 'actorUid', 'actorName', 'actorRole',
+          'note', 'networkScope', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'entityType', 'entityId', 'action', 'summary',
+          'facilityId', 'actorUid', 'actorName', 'actorRole',
+          'note', 'networkScope', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == pathId
+        && data.entityType is string && data.entityType in ['transfer', 'procurement']
+        && isValidId(data.entityId)
+        && data.action is string && data.action in ['approved', 'rejected']
+        && data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 300
+        && isValidFacilityCode(data.facilityId)
+        && isValidId(data.actorUid)
+        && data.actorUid == request.auth.uid
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80
+        && isValidRole(data.actorRole)
+        && data.note is string && data.note.size() <= 280
+        && data.networkScope is string && data.networkScope == 'simulated'
+        && data.createdAt == request.time;
+    }
+
+    function isValidStringList(arr, minLen, maxLen) {
+      return arr is list
+        && arr.size() >= minLen
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 350));
+    }
+
+    function isValidAICache(data, pathKey) {
+      return data.keys().hasAll([
+          'cacheKey', 'ownerUid', 'summary', 'rootCauses',
+          'affectedFacilities', 'recommendedActions', 'confidence', 'caveats', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'cacheKey', 'ownerUid', 'summary', 'rootCauses',
+          'affectedFacilities', 'recommendedActions', 'confidence', 'caveats', 'createdAt'
+        ])
+        && isValidId(data.cacheKey)
+        && data.cacheKey == pathKey
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 1200
+        && isValidStringList(data.rootCauses, 1, 6)
+        && isValidStringList(data.affectedFacilities, 0, 10)
+        && data.recommendedActions is list
+        && data.recommendedActions.size() >= 1
+        && data.recommendedActions.size() <= 6
+        && data.recommendedActions[0] is map
+        && data.confidence is string && data.confidence in ['high', 'medium', 'low']
+        && isValidStringList(data.caveats, 1, 6)
+        && data.createdAt == request.time;
+    }
+
+    function isValidAIUsage(data, pathId) {
+      return data.keys().hasAll(['ownerUid', 'dateKey', 'count', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'dateKey', 'count', 'updatedAt'])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && pathId == data.ownerUid + '_' + data.dateKey
+        && data.count is int && data.count >= 1 && data.count <= 40
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSeedSentinel(data) {
+      return data.keys().hasAll(['seededByUid', 'facilityCount', 'medicineCount', 'referenceDate', 'seededAt'])
+        && data.keys().hasOnly(['seededByUid', 'facilityCount', 'medicineCount', 'referenceDate', 'seededAt'])
+        && isValidId(data.seededByUid)
+        && data.seededByUid == request.auth.uid
+        && data.facilityCount is int && data.facilityCount >= 1 && data.facilityCount <= 20
+        && data.medicineCount is int && data.medicineCount >= 1 && data.medicineCount <= 200
+        && data.referenceDate is string && data.referenceDate.size() == 10 && data.referenceDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.seededAt == request.time;
+    }
+
+    // --- Collection Match Blocks ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isBootstrappedAdmin() ||
+          (isOwner(userId) && incoming().role == 'pharmacist' && isValidFacilityCode(incoming().facilityId))
+        );
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'facilityId', 'updatedAt'])) ||
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'facilityId', 'updatedAt']))
+        );
+      allow delete: if false;
+
+      // Isolated PII subcollection (email)
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && docId == 'contact' && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create, update: if isVerified()
+          && isValidId(userId)
+          && docId == 'contact'
+          && isValidPrivateContact(incoming(), userId)
+          && (isOwner(userId) || isAdmin());
+        allow delete: if false;
+      }
+    }
+
+    match /facilities/{facilityId} {
+      allow get: if isStaff() && isValidId(facilityId);
+      allow list: if isStaff() && existing().networkScope == 'simulated';
+      allow create, update: if isVerified()
+        && isValidId(facilityId)
+        && isValidFacilityDoc(incoming(), facilityId)
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /decisions/{decisionId} {
+      allow get: if isStaff() && isValidId(decisionId);
+      allow list: if isStaff() && existing().networkScope == 'simulated';
+      allow create: if isVerified()
+        && isValidId(decisionId)
+        && isValidDecision(incoming(), decisionId)
+        && incoming().createdAt == request.time
+        && isAuthorizedForAction(incoming().entityType, incoming().facilityId)
+        && existsAfter(/databases/$(database)/documents/auditLogs/$(incoming().auditLogId));
+      // Terminal state lock: once approved/rejected, only Admin may revise with a new paired audit log
+      allow update: if isVerified()
+        && isValidId(decisionId)
+        && isValidDecision(incoming(), decisionId)
+        && incoming().entityId == existing().entityId
+        && incoming().entityType == existing().entityType
+        && incoming().facilityId == existing().facilityId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'reviewedByUid', 'reviewedByName', 'reviewedByRole', 'auditLogId', 'note', 'updatedAt'
+        ])
+        && isAdmin()
+        && existsAfter(/databases/$(database)/documents/auditLogs/$(incoming().auditLogId));
+      allow delete: if false;
+    }
+
+    // Immutable append-only audit log
+    match /auditLogs/{logId} {
+      allow get: if isStaff() && isValidId(logId);
+      allow list: if isStaff() && existing().networkScope == 'simulated';
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidAuditLog(incoming(), logId)
+        && isAuthorizedForAction(incoming().entityType, incoming().facilityId);
+      allow update, delete: if false;
+    }
+
+    // Hash-keyed AI explanation cache (immutable, exact get only, no collection list)
+    match /aiCache/{cacheKey} {
+      allow get: if isStaff() && isValidId(cacheKey);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(cacheKey)
+        && isValidAICache(incoming(), cacheKey)
+        && isStaff();
+      allow update, delete: if false;
+    }
+
+    // Per-user daily AI usage quota tracker
+    match /aiUsage/{usageId} {
+      allow get: if isVerified() && isValidId(usageId) && existing().ownerUid == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(usageId)
+        && isValidAIUsage(incoming(), usageId)
+        && incoming().count == 1;
+      allow update: if isVerified()
+        && isValidId(usageId)
+        && isValidAIUsage(incoming(), usageId)
+        && existing().ownerUid == request.auth.uid
+        && incoming().dateKey == existing().dateKey
+        && incoming().count == existing().count + 1
+        && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // One-time seed sentinel
+    match /meta/{docId} {
+      allow get: if isStaff() && docId == 'seed_status';
+      allow list: if false;
+      allow create: if isVerified()
+        && docId == 'seed_status'
+        && isValidSeedSentinel(incoming())
+        && isAdmin();
+      allow update, delete: if false;
+    }
+  }
+}
